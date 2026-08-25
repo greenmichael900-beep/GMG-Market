@@ -362,7 +362,16 @@
     <p>© 2026 GMG Market. All rights reserved.</p>
   </footer>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
+    const SUPABASE_URL="https://wshpohnuvthslilatqkp.supabase.co
+sb_publishable_dgiXiVP2Gd8RsSaLgjXVdA_vlf3BVg_";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+    
 
     function viewProduct(productName) {
       alert(
