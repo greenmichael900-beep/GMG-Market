@@ -11,7 +11,7 @@
 <section class="hero"><h1>Buy. Sell. Grow.</h1><p>Showcase your products and reach customers across Nigeria.</p><button class="btn sell" onclick="openSell()">+ Sell a Product</button></section>
 <section class="section"><h3>Categories</h3><div class="cats"><div class="cat">Fashion</div><div class="cat">Electronics</div><div class="cat">Home</div><div class="cat">Beauty</div><div class="cat">Food</div></div></section>
 <section class="section"><h3>Featured Products</h3><div class="grid" id="grid"><div style="grid-column:1/-1;text-align:center;color:#7b8491;padding:20px">Loading products…</div></div></section>
-<button class="fab" onclick="openSell()">＋</button><nav class="bottom"><div>🏠<br>Home</div><div>🔎<br>Search</div><div>➕<br>Sell</div><div>💬<br>Messages</div><div>👤<br>Account</div></nav>
+<button class="fab" onclick="openSell()">＋</button><nav class="bottom"><div>🏠<br>Home</div><div>🔎<br>Search</div><div onclick="openSell()" style="cursor:pointer">➕<br>Sell</div><div>💬<br>Messages</div><div>👤<br>Account</div></nav>
 </div>
 <div class="modal" id="modal"><div class="sheet">
 <h2>Sell on GMGmarket</h2>
@@ -52,25 +52,52 @@ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 
 async function loadProducts(){
   const grid=document.getElementById("grid");
+  grid.innerHTML='<div style="grid-column:1/-1;text-align:center;color:#7b8491;padding:20px">Loading products…</div>';
+
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),10000);
+
   try{
-    const r=await fetch(REST+"/products?select=id,name,price,location,image_url,image_urls&is_active=eq.true&order=created_at.desc&limit=30",{headers:h()});
-    if(!r.ok) throw new Error(await r.text());
+    const url=REST+"/products?select=id,name,price,location,image_url,image_urls&is_active=eq.true&order=created_at.desc&limit=30";
+    const r=await fetch(url,{
+      method:"GET",
+      headers:h(),
+      cache:"no-store",
+      signal:controller.signal
+    });
+
+    clearTimeout(timer);
+
+    if(!r.ok) throw new Error("Supabase error "+r.status+": "+await r.text());
+
     const data=await r.json();
-    if(!data.length){
+
+    if(!Array.isArray(data) || !data.length){
       grid.innerHTML='<div style="grid-column:1/-1;text-align:center;color:#7b8491;padding:20px">No products listed yet.</div>';
       return;
     }
+
     grid.innerHTML=data.map(p=>{
-      const img=p.image_url||(Array.isArray(p.image_urls)?p.image_urls[0]:"");
+      let img=p.image_url||(Array.isArray(p.image_urls)?p.image_urls[0]:"");
+      if(img) img=String(img).replace(/\$0$/,"");
       return '<div class="card"><div class="pic">'+
-        (img?'<img src="'+esc(img)+'" style="width:100%;height:100%;object-fit:cover" alt="">':'🛍️')+
+        (img?'<img src="'+esc(img)+'" style="width:100%;height:100%;object-fit:cover" alt="" onerror="this.style.display=\'none\';this.parentElement.textContent=\'🛍️\'">':'🛍️')+
         '</div><div class="info"><div class="name">'+esc(p.name)+'</div>'+
         '<div class="price">₦'+Number(p.price).toLocaleString("en-NG")+'</div>'+
         '<div class="loc">📍 '+esc(p.location||"Nigeria")+'</div></div></div>';
     }).join("");
+
   }catch(e){
-    console.error(e);
-    grid.innerHTML='<div style="grid-column:1/-1;text-align:center;color:#b42318;padding:20px">Unable to load products. Please refresh.</div>';
+    clearTimeout(timer);
+    console.error("GMGmarket product loading error:",e);
+
+    grid.innerHTML='<div style="grid-column:1/-1;text-align:center;padding:20px">'+
+      '<div style="color:#b42318;font-weight:700;margin-bottom:8px">Products could not be loaded.</div>'+
+      '<div style="color:#667085;font-size:13px;margin-bottom:12px">'+
+      (e.name==="AbortError"?"The connection timed out.":"Check the live site connection to Supabase.")+
+      '</div>'+
+      '<button class="btn sell" onclick="loadProducts()">Retry</button>'+
+      '</div>';
   }
 }
 
