@@ -13,6 +13,116 @@
 <section class="section"><h3>Featured Products</h3><div class="grid" id="grid"><div style="grid-column:1/-1;text-align:center;color:#7b8491;padding:20px">Loading products…</div></div></section>
 <button class="fab" onclick="openSell()">＋</button><nav class="bottom"><div>🏠<br>Home</div><div>🔎<br>Search</div><div>➕<br>Sell</div><div>💬<br>Messages</div><div>👤<br>Account</div></nav>
 </div>
-<div class="modal" id="modal"><div class="sheet"><h2>Sell on GMGmarket</h2><div class="token">💳 Listing token: <b>₦500</b> per product</div><input id="pname" placeholder="Product name"><input id="price" placeholder="Price (₦)" type="number"><select id="cat"><option>Fashion</option><option>Electronics</option><option>Home</option><option>Beauty</option><option>Food</option><option>Other</option></select><input id="loc" placeholder="Location"><textarea id="desc" rows="3" placeholder="Product description"></textarea><button class="btn sell" onclick="publish()">Pay ₦500 & Publish</button><button class="btn" onclick="closeSell()">Cancel</button></div></div>
-<script>function openSell(){document.getElementById('modal').style.display='flex'}function closeSell(){document.getElementById('modal').style.display='none'}function publish(){let n=document.getElementById('pname').value,p=document.getElementById('price').value,l=document.getElementById('loc').value;if(!n||!p){alert('Enter product name and price');return}alert('Prototype: payment screen will connect to Paystack/Flutterwave, then the product will be saved to Supabase.');closeSell()}</script>
-</body></html>
+<div class="modal" id="modal"><div class="sheet">
+<h2>Sell on GMGmarket</h2>
+<div id="authBox">
+<p style="font-size:13px;color:#667085">Sign in to publish a product.</p>
+<input id="email" type="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<button class="btn sell" onclick="signIn()">Sign In</button>
+<button class="btn" onclick="signUp()">Create Account</button>
+</div>
+<div id="sellBox" style="display:none">
+<div class="token">Product listing</div>
+<input id="pname" placeholder="Product name">
+<input id="price" placeholder="Price (₦)" type="number">
+<select id="cat"><option>Fashion</option><option>Electronics</option><option>Home</option><option>Beauty</option><option>Food</option><option>Other</option></select>
+<input id="loc" placeholder="Location">
+<textarea id="desc" rows="3" placeholder="Product description"></textarea>
+<input id="quantity" type="number" min="1" value="1" placeholder="Quantity">
+<button class="btn sell" onclick="publish()">Publish Product</button>
+<button class="btn" onclick="signOut()">Sign Out</button>
+</div>
+<button class="btn" onclick="closeSell()">Cancel</button>
+</div></div>
+
+<script>
+const SUPABASE_URL="https://wshpohnuvthslilatqkp.supabase.co";
+const SUPABASE_KEY="sb_publishable_dgiXiVP2Gd8RsSaLgjXVdA_vlf3BVg_";
+const REST=SUPABASE_URL+"/rest/v1";
+const AUTH=SUPABASE_URL+"/auth/v1";
+let token=localStorage.getItem("gmg_access_token")||"";
+
+function h(json=false){
+  const x={apikey:SUPABASE_KEY,Authorization:"Bearer "+(token||SUPABASE_KEY)};
+  if(json){x["Content-Type"]="application/json";x["Prefer"]="return=representation";}
+  return x;
+}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));}
+
+async function loadProducts(){
+  const grid=document.getElementById("grid");
+  try{
+    const r=await fetch(REST+"/products?select=id,name,price,location,image_url,image_urls&is_active=eq.true&order=created_at.desc&limit=30",{headers:h()});
+    if(!r.ok) throw new Error(await r.text());
+    const data=await r.json();
+    if(!data.length){
+      grid.innerHTML='<div style="grid-column:1/-1;text-align:center;color:#7b8491;padding:20px">No products listed yet.</div>';
+      return;
+    }
+    grid.innerHTML=data.map(p=>{
+      const img=p.image_url||(Array.isArray(p.image_urls)?p.image_urls[0]:"");
+      return '<div class="card"><div class="pic">'+
+        (img?'<img src="'+esc(img)+'" style="width:100%;height:100%;object-fit:cover" alt="">':'🛍️')+
+        '</div><div class="info"><div class="name">'+esc(p.name)+'</div>'+
+        '<div class="price">₦'+Number(p.price).toLocaleString("en-NG")+'</div>'+
+        '<div class="loc">📍 '+esc(p.location||"Nigeria")+'</div></div></div>';
+    }).join("");
+  }catch(e){
+    console.error(e);
+    grid.innerHTML='<div style="grid-column:1/-1;text-align:center;color:#b42318;padding:20px">Unable to load products. Please refresh.</div>';
+  }
+}
+
+async function openSell(){
+  document.getElementById("modal").style.display="flex";
+  const logged=!!token;
+  document.getElementById("authBox").style.display=logged?"none":"block";
+  document.getElementById("sellBox").style.display=logged?"block":"none";
+}
+function closeSell(){document.getElementById("modal").style.display="none";}
+
+async function signUp(){
+  const email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
+  if(!email||password.length<6){alert("Enter an email and password of at least 6 characters.");return;}
+  const r=await fetch(AUTH+"/signup",{method:"POST",headers:h(true),body:JSON.stringify({email,password})});
+  const d=await r.json();
+  if(!r.ok){alert(d.msg||d.error_description||d.message||"Sign up failed.");return;}
+  if(d.access_token){token=d.access_token;localStorage.setItem("gmg_access_token",token);}
+  alert("Account created. Check your email if confirmation is required.");
+  openSell();
+}
+async function signIn(){
+  const email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
+  const r=await fetch(AUTH+"/token?grant_type=password",{method:"POST",headers:h(true),body:JSON.stringify({email,password})});
+  const d=await r.json();
+  if(!r.ok){alert(d.error_description||d.msg||d.message||"Sign in failed.");return;}
+  token=d.access_token;localStorage.setItem("gmg_access_token",token);openSell();
+}
+function signOut(){token="";localStorage.removeItem("gmg_access_token");closeSell();}
+
+async function publish(){
+  if(!token){alert("Please sign in first.");return;}
+  const name=document.getElementById("pname").value.trim();
+  const price=Number(document.getElementById("price").value);
+  const category=document.getElementById("cat").value;
+  const location=document.getElementById("loc").value.trim();
+  const description=document.getElementById("desc").value.trim();
+  const quantity=Number(document.getElementById("quantity").value)||1;
+  if(!name||!price||price<=0){alert("Enter a product name and valid price.");return;}
+  const r=await fetch(REST+"/products",{method:"POST",headers:h(true),body:JSON.stringify({
+    seller_id:JSON.parse(atob(token.split(".")[1])).sub,
+    name,price,category,location,description,quantity,is_active:true,is_featured:false,image_urls:[]
+  })});
+  const d=await r.json();
+  if(!r.ok){alert(d.message||d.hint||"Could not publish product.");return;}
+  alert("Product published successfully.");
+  closeSell();
+  ["pname","price","loc","desc"].forEach(id=>document.getElementById(id).value="");
+  loadProducts();
+}
+loadProducts();
+</script>
+</body>
